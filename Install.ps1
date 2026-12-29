@@ -1,5 +1,22 @@
-#Requires -RunAsAdministrator
+param([switch]$Elevated)
 $ErrorActionPreference = 'Stop'
+$principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
+if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+    if ($Elevated) { throw 'Administrator permission was not granted.' }
+    Write-Host 'Please accept the Windows administrator prompt.'
+    $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Elevated'
+    $child = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru
+    exit $child.ExitCode
+}
+trap {
+    if ($Elevated) {
+        Write-Host $_.Exception.Message -ForegroundColor Red
+        Write-Host $_.InvocationInfo.PositionMessage
+        Read-Host 'Installation failed. Press Enter to close'
+        exit 1
+    }
+    break
+}
 $serviceName = 'OrderPinISO'
 $installDir = Join-Path $env:ProgramFiles 'OrderPinISO'
 $logDir = Join-Path $env:ProgramData 'OrderPinISO\logs'
@@ -12,6 +29,21 @@ $previous = Get-Service -Name $serviceName -ErrorAction SilentlyContinue
 if ($previous) {
     $oldService = Get-CimInstance Win32_Service -Filter "Name='OrderPinISO'"
     if ($oldService.PathName.Trim('"') -ne $workerExe -or $oldService.StartName -ne 'NT AUTHORITY\LocalService') { throw 'Service name already used.' }
+}
+foreach ($name in @('agent.py','requirements-win.txt')) {
+    if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing $name. Extract the entire ZIP first." }
+}
+$ProgressPreference = 'SilentlyContinue'
+[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$sourceExe = Join-Path $PSScriptRoot 'OrderPinISO.exe'
+if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
+    Write-Host 'Source checkout detected. Downloading the Windows x64 service from GitHub Releases...'
+    New-Item -ItemType Directory -Force -Path $installDir | Out-Null
+    $sourceExe = Join-Path $installDir 'OrderPinISO.download'
+    Invoke-WebRequest -UseBasicParsing 'https://github.com/rovacon/browser-worker/releases/download/worker-v2.0.0/OrderPinISO.exe' -OutFile $sourceExe
+    if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne 'bfbe2ef4f0a388a468e1a99313ba8c58ae19c5f5e2529871624aad7cde1b1b53') {
+        throw 'Worker checksum failed. Download the full Windows release ZIP and retry.'
+    }
 }
 $key = Read-Host 'Paste CRM Worker key (hidden)' -AsSecureString
 $token = [System.Net.NetworkCredential]::new('',$key).Password.Trim()
@@ -34,8 +66,6 @@ $uvDir = Join-Path $installDir 'tools'
 $archive = Join-Path $installDir 'uv.zip'
 $venv = Join-Path $installDir 'venv'
 $python = Join-Path $venv 'Scripts\python.exe'
-$ProgressPreference = 'SilentlyContinue'
-[Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Invoke-WebRequest -UseBasicParsing 'https://files.pythonhosted.org/packages/c9/e9/adf7a12136573937d12ac189569e2e90e7fad18b458192083df6986f3013/uv-0.10.9-py3-none-win_amd64.whl' -OutFile $archive
 if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'af79552276d8bd622048ab2d67ec22120a6af64d83963c46b1482218c27b571f') { throw 'uv checksum failed.' }
 Expand-Archive -LiteralPath $archive -DestinationPath $uvDir -Force
@@ -49,7 +79,8 @@ $openai | & $python -I -B (Join-Path $PSScriptRoot 'agent.py') --check
 if ($LASTEXITCODE -ne 0) { throw 'OpenAI check failed. Check API key, billing, gpt-4.1 access and network. Run installer again.' }
 if ($previous) { Stop-Service -Name $serviceName }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'agent.py') -Destination $agent -Force
-Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'OrderPinISO.exe') -Destination $workerExe -Force
+Copy-Item -LiteralPath $sourceExe -Destination $workerExe -Force
+if ($sourceExe -eq (Join-Path $installDir 'OrderPinISO.download')) { Remove-Item -LiteralPath $sourceExe }
 if (-not $previous) {
     Invoke-Checked sc.exe @('create',$serviceName,'binPath=',('\"'+$workerExe+'\"'),'start=','auto','obj=','NT AUTHORITY\LocalService','DisplayName=','OrderPin ISO Worker')
 }

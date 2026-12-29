@@ -1,5 +1,14 @@
 @echo off
 setlocal
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1"
-if errorlevel 1 echo Installation failed. Please check the error above.
+if not exist "%~dp0Install.ps1" (
+  echo Extract the entire ZIP first, then double-click Install.cmd in the extracted folder.
+  pause
+  exit /b 1
+)
+set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
+if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "ps=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
+"%ps%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1"
+set "rc=%errorlevel%"
+if not "%rc%"=="0" echo Installation failed. Check the error above and accept the Windows administrator prompt.
 pause
+exit /b %rc%

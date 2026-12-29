@@ -1,0 +1,35 @@
+name: Windows source installer
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: windows-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install from a checkout without the executable
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path OrderPinISO.exe) { throw 'Expected a source checkout' }
+          function Read-Host {
+            param($Prompt,[switch]$AsSecureString)
+            if ($Prompt -like '*CRM*') { $value = 'opw_' + ('x' * 43) }
+            elseif ($Prompt -like '*OpenAI*') { $value = 'sk-' + ('x' * 24) }
+            else { throw 'Unexpected prompt' }
+            ConvertTo-SecureString $value -AsPlainText -Force
+          }
+          # Exercise the real Python imports and service registration without spending API credits.
+          $src = Get-Content -Raw -Encoding UTF8 agent.py
+          $src = $src.Replace('if sys.argv[1] == "--check":', "if sys.argv[1] == '--check':`n        return")
+          [IO.File]::WriteAllText("$PWD\agent.py",$src)
+          .\Install.ps1
+          if ((Get-Service OrderPinISO).Status -ne 'Running') { throw 'Worker did not start' }
+          Stop-Service OrderPinISO
+          & "$env:ProgramFiles\OrderPinISO\venv\Scripts\python.exe" -m unittest test_agent
