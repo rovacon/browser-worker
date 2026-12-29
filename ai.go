@@ -29,6 +29,7 @@ func intelligent(ctx context.Context, site string) result {
 	f, cancel := context.WithTimeout(ctx, 120*time.Second)
 	defer cancel()
 	alt := discover(f, site)
+	alt.Trace = r.Trace
 	if err == nil && alt.URL == "" {
 		r.Note = short(r.Note+" · "+alt.Note, 490)
 		return r

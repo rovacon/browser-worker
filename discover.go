@@ -20,6 +20,7 @@ import (
 )
 
 type result struct {
+	Trace  []string `json:"trace,omitempty"`
 	State  string   `json:"state"`
 	URL    string   `json:"url,omitempty"`
 	Kind   string   `json:"kind,omitempty"`

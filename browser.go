@@ -45,16 +45,22 @@ func browserRun(ctx context.Context, u *url.URL, source []byte, profile string, 
 	tab, closeTab := chromedp.NewContext(alloc)
 	defer closeTab()
 	var calls atomic.Int32
+	frozen, _ := ctx.Value(freezeKey{}).(*atomic.Bool)
 	chromedp.ListenTarget(tab, func(event any) {
 		ev, ok := event.(*fetch.EventRequestPaused)
 		if !ok {
 			return
 		}
+		if frozen != nil && frozen.Load() && ev.Request.Method == "POST" {
+			if trap, _ := ctx.Value(trapKey{}).(*postTrap); trap != nil {
+				trap.observe(ev)
+			}
+		}
 		go func() {
 			exec := cdp.WithExecutor(tab, chromedp.FromContext(tab).Target)
 			deny := func() { _ = fetch.FailRequest(ev.RequestID, network.ErrorReasonBlockedByClient).Do(exec) }
 			addr, e := url.Parse(ev.Request.URL)
-			if e != nil || !safe(addr) || ev.Request.Method != "GET" || calls.Add(1) > 650 {
+			if e != nil || !safe(addr) || ev.Request.Method != "GET" || calls.Add(1) > 650 || (frozen != nil && frozen.Load()) {
 				deny()
 				return
 			}
@@ -86,7 +92,7 @@ func browserRun(ctx context.Context, u *url.URL, source []byte, profile string, 
 					deny()
 					return
 				}
-				if domain(addr) != domain(u) && !strings.HasSuffix(addr.Hostname(), "."+domain(u)) && !rx("(^|[.])(jsdelivr.net|hsforms.net|hsforms.com|jquery.com|cdnjs.cloudflare.com|unpkg.com)$").MatchString(addr.Hostname()) {
+				if domain(addr) != domain(u) && !strings.HasSuffix(addr.Hostname(), "."+domain(u)) && !rx("(^|[.])(jsdelivr.net|hsforms.net|hsforms.com|jquery.com|cdnjs.cloudflare.com|unpkg.com|website-files.com|webflow.com|webflow.io|cloudfront.net)$").MatchString(addr.Hostname()) {
 					deny()
 					return
 				}

@@ -153,7 +153,15 @@ async def explore(cdp, site, probe, ai):
     for step in range(10):
         await asyncio.sleep(1.6)
         stage = "read_page"
-        snapshot = js(READ)
+        for attempt in range(4):
+            try:
+                snapshot = js(READ)
+                if snapshot and (snapshot.get("text") or snapshot.get("forms") or snapshot.get("links") or attempt==3):
+                    break
+            except RuntimeError:
+                if attempt==3:
+                    raise
+            await asyncio.sleep(0.8)
         url = clean(snapshot["url"], site)
         if not url:
             raise ValueError("unexpected navigation")
@@ -207,7 +215,9 @@ async def explore(cdp, site, probe, ai):
         choice = (await asyncio.wait_for(ai.run(prompt), 75)).output
         stage = "navigate"
         if not 0 <= choice.next_id < len(actions):
-            return report(pages, choice, emails)
+            result=report(pages, choice, emails)
+            result["trace"]=[p["url"] for p in pages]
+            return result
         act, value, label = actions[choice.next_id]
         if act == "open":
             res = cdp("Page.navigate", url=value)

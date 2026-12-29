@@ -18,7 +18,10 @@ import (
 
 const endpoint = "https://releases.luohuagen.xyz/api/site-worker/"
 
-type job struct{ ID, Site, Lease string }
+type job struct {
+	ID, Site, Lease, Mode, Fingerprint, Seal string
+	Values                                   []string
+}
 type client struct {
 	key    string
 	server string
@@ -37,6 +40,7 @@ func (c client) call(ctx context.Context, path string, data any, out any) error 
 		return err
 	}
 	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Worker-Forms", "1")
 	req.Header.Set("Authorization", "Bearer "+c.key)
 	resp, e := transport.Do(req)
 	if e != nil {
@@ -60,6 +64,10 @@ func wait(ctx context.Context, d time.Duration) bool {
 	}
 }
 func (c client) handle(ctx context.Context, j job) {
+	if j.Mode != "" {
+		c.runForm(ctx, j)
+		return
+	}
 	defer func() {
 		if recover() != nil {
 			log.Print("scan stopped, lease will expire ", j.ID)
@@ -142,6 +150,10 @@ func run(ctx context.Context) {
 	}
 }
 func main() {
+	if len(os.Args) == 2 && os.Args[1] == "evidence" {
+		captureOnly()
+		return
+	}
 	if len(os.Args) == 3 && (os.Args[1] == "ai" || os.Args[1] == "browser-test") {
 		ctx, cancel := context.WithTimeout(context.Background(), 450*time.Second)
 		defer cancel()
