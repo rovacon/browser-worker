@@ -61,7 +61,7 @@ $env:UV_PYTHON_INSTALL_DIR = Join-Path $installDir 'python'
 $env:UV_NO_CONFIG = '1'
 $env:UV_LINK_MODE = 'copy'
 $env:UV_HTTP_TIMEOUT = '180'
-$env:UV_PYTHON_PREFERENCE = 'only-managed'
+Remove-Item Env:UV_PYTHON_PREFERENCE -ErrorAction SilentlyContinue
 $uvDir = Join-Path $installDir 'tools'
 $archive = Join-Path $installDir 'uv.zip'
 $venv = Join-Path $installDir 'venv'

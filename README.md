@@ -2,7 +2,11 @@
 
 Windows 服务从 CRM 领取官网检查任务，通过 Edge、Python Browser Use 和 OpenAI 识别联系表单、回电入口及公开邮箱。Go 负责队列、心跳、浏览器网络限制和规则补查。当前版本只检查页面，不填写或提交表单。
 
-## Windows x64 构建
+## Windows x64 安装
+
+下载 [Windows 安装包](https://github.com/rovacon/browser-worker/releases/latest/download/OrderPin-ISO-Worker.zip) 或仓库源码，全部解压后双击 Install.cmd，允许管理员权限。源码版会从 GitHub Releases 下载并校验服务程序，无需自行编译。准备好 CRM 设备密钥和 OpenAI API Key，按提示依次输入。
+
+## 手动构建
 
 在仓库根目录使用 Go 1.26.2 和 PowerShell 执行以下命令。
 

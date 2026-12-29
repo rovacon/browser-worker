@@ -6,7 +6,8 @@ No Browser Use cloud account or Codex required. Use a dedicated OpenAI project k
 
 1. Visit https://releases.luohuagen.xyz/admin#/prospects/discovery as an administrator.
 2. Add one device per PC, keep the one-time key private. Default concurrency: 2.
-3. Extract this entire ZIP to a local folder. Right-click Install.cmd, Run as administrator.
+3. Extract the entire ZIP to a local folder. Double-click Install.cmd and approve administrator access.
+   Source downloads fetch and verify the service from GitHub Releases before installation.
 4. Paste the CRM key and then your OpenAI API key (hidden). Setup downloads uv, Python and dependencies.
    Allow access to files.pythonhosted.org, pypi.org, GitHub release downloads and api.openai.com.
    Check service status and CRM heartbeat. If setup fails, fix the reported error and rerun Install.cmd.
