@@ -10,6 +10,14 @@ Windows 服务从 CRM 领取官网检查任务，通过 Edge、Python Browser Us
 2. 填写 worker_key（CRM 设备密钥）、base_url（模型接口基础地址）、model（模型名称）和 api_key（模型密钥）。保存并关闭记事本。
 3. 再次双击 Install.cmd，允许管理员权限。安装器直接读取文件，无需在终端输入密钥。请勿分享填写后的配置文件或将其提交到仓库。安装后可将其移至安全位置。
 
+## 自动更新
+
+已有 2.0–2.2 AI 版设备先在 CRM 暂停领取，等待运行数归零。将最新版安装包解压到新目录，双击 `Upgrade.cmd` 并同意管理员权限，随后在 CRM 恢复设备。此步骤保留原有密钥和模型配置。全新安装会直接启用自动更新。
+
+Windows 计划任务 `OrderPinISO-Update` 首次在 5 分钟后运行，随后每小时检查 GitHub 最新正式版。只接受签名有效、版本更高且 SHA-256 匹配的程序包。更新前等待任务回传，最多等待 12 分钟。启动检查失败时恢复上一版。更新文件为 OrderPinISO.exe、agent.py、version.txt，依赖或更新器变更需要手动安装。
+
+更新记录在 `C:\Program Files\OrderPinISO\updates.log`。在任务计划程序中可以手动运行、禁用或启用此任务。卸载步骤见 README.txt。
+
 ## 更改 AI 地址
 
 已安装的设备只需编辑解压目录中的 config.json，然后双击 Configure-AI.cmd。此模式忽略 worker_key，无需重新安装。请确认 base_url 和 api_key 属于同一服务。默认使用 https://api.openai.com/v1 和 gpt-4.1。
@@ -25,8 +33,10 @@ $env:GOOS = "windows"
 $env:GOARCH = "amd64"
 go test ./...
 go build -buildvcs=false -trimpath -ldflags="-s -w" -o OrderPinISO.exe .
-Compress-Archive -Path OrderPinISO.exe,Install.cmd,Configure-AI.cmd,Install.ps1,config.example.json,agent.py,requirements-win.txt,README.txt -DestinationPath OrderPin-ISO-Worker.zip -Force
+Compress-Archive -Path OrderPinISO.exe,Install.cmd,Configure-AI.cmd,Upgrade.cmd,Install.ps1,Update.ps1,version.txt,config.example.json,agent.py,requirements-win.txt,README.txt -DestinationPath OrderPin-ISO-Worker.zip -Force
 ```
+
+发布时先更新 version.txt。签名机运行 `python3 sign-release.py OrderPin-ISO-Worker.zip`，将生成的 update.json 与 ZIP 一起放入对应版本的 GitHub Release，标签为 v 加版本号。签名私钥由发布者单独保存，禁止上传仓库。发布前以预发布包运行 Windows 工作流的手动验证，确认通过后再设为最新正式版。
 
 ## 安装与测试
 
