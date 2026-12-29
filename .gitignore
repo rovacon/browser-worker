@@ -1,4 +1,7 @@
 *.key
+config.json
+config.json.*
+config.local.*
 .env
 .env.*
 *.log

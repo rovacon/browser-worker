@@ -39,30 +39,30 @@ $ProgressPreference = 'SilentlyContinue'
 $configFile = Join-Path $installDir 'openai.key'
 $python = Join-Path $installDir 'venv\Scripts\python.exe'
 $agent = Join-Path $installDir 'agent.py'
-function Read-AIConfig {
-    $defaultUrl = 'https://api.openai.com/v1'
-    $defaultModel = 'gpt-4.1'
-    if (Test-Path -LiteralPath $configFile) {
-        $raw = [IO.File]::ReadAllText($configFile).Trim()
-        if ($raw.StartsWith('{')) {
-            $old = $raw | ConvertFrom-Json
-            $defaultUrl = $old.base_url
-            $defaultModel = $old.model
-        }
+$inputFile = Join-Path $PSScriptRoot 'config.json'
+if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw 'Copy config.example.json to config.json and edit it before installing.' }
+try {
+    $settings = [IO.File]::ReadAllText($inputFile) | ConvertFrom-Json
+    if ($settings -isnot [pscustomobject]) { throw 'Invalid structure' }
+    foreach ($property in $settings.PSObject.Properties) {
+        if ($property.Value -isnot [string] -or $property.Name -notin @('worker_key','api_key','model','base_url')) { throw 'Unexpected field' }
     }
-    Write-Host 'Use a trusted API provider. It receives your API key and website text.'
-    $url = (Read-Host "OpenAI Base URL [$defaultUrl]").Trim().TrimEnd('/')
-    if (!$url) { $url = $defaultUrl }
-    $uri = [uri]$url
+} catch { throw 'Invalid config.json. Check the field names, double quotes and commas against config.example.json.' }
+$token = ([string]$settings.worker_key).Trim()
+if (!$ConfigureAI -and $token -cnotmatch '^opw_[A-Za-z0-9_-]{43}$') { throw 'Set worker_key in config.json to the complete CRM device key.' }
+$url = ([string]$settings.base_url).Trim().TrimEnd('/')
+$name = ([string]$settings.model).Trim()
+$secret = ([string]$settings.api_key).Trim()
+if (!$url) { $url = 'https://api.openai.com/v1' }
+if (!$name) { $name = 'gpt-4.1' }
+if (!$secret -or ($secret + $url + $name) -match '[^\x21-\x7e]') { throw 'Set api_key, base_url and model in config.json. Use printable ASCII without spaces.' }
+function Read-AIConfig {
+    try { $uri = [uri]$url } catch { throw 'Invalid base_url in config.json.' }
     if (!$uri.IsAbsoluteUri -or !$uri.Host -or $uri.UserInfo -or $url -match '[\\?#\s]|/(chat/completions|responses)$' -or
         ($uri.Scheme -ne 'https' -and !($uri.Scheme -eq 'http' -and $uri.IsLoopback))) {
         throw 'Enter an HTTPS base URL such as https://api.openai.com/v1 without credentials, query, or /chat/completions. HTTP is local only.'
     }
-    $name = (Read-Host "Model [$defaultModel]").Trim()
-    if (!$name) { $name = $defaultModel }
     Write-Host "Testing $name at $url with one short billable request."
-    $secret = [System.Net.NetworkCredential]::new('',(Read-Host 'Paste OpenAI compatible API key (hidden)' -AsSecureString)).Password.Trim()
-    if (!$secret -or ($secret + $url + $name) -match '[^\x21-\x7e]') { throw 'Enter a key, URL and model without spaces or non-ASCII characters.' }
     $json = @{base_url=$url;model=$name;key=$secret} | ConvertTo-Json -Compress
     $json | & $python -I -B (Join-Path $PSScriptRoot 'agent.py') --check | Out-Host
     if ($LASTEXITCODE -ne 0) { throw 'AI check failed. Check Base URL, key, model access and tool calling support. Settings unchanged.' }
@@ -96,9 +96,6 @@ if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
         throw 'Worker checksum failed. Download the full Windows release ZIP and retry.'
     }
 }
-$key = Read-Host 'Paste CRM Worker key (hidden)' -AsSecureString
-$token = [System.Net.NetworkCredential]::new('',$key).Password.Trim()
-if ($token -notmatch '^opw_[A-Za-z0-9_-]{43}$') { throw 'Invalid key format. Copy the entire worker key.' }
 function Invoke-Checked {
     param([string]$Tool, [string[]]$Parameters)
     & $Tool @Parameters
