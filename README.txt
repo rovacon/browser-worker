@@ -1,10 +1,10 @@
-OrderPin ISO Worker 2.3.1 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
+OrderPin ISO Worker 2.4.0 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
 Existing 2.0-2.2 AI installs: pause in CRM, wait for zero running jobs, then run Upgrade.cmd
 once and resume in CRM. Existing credentials stay in place. New installs use Install.cmd.
 Hourly signed application updates via OrderPinISO-Update. Logs in Program Files\OrderPinISO\updates.log.
 Changes to dependencies or updater require manual install. Disable the scheduled task to opt out.
 Python 3.13 + Browser Use 1.0.12 + OpenAI gpt-4.1. The Go service handles CRM and the isolated browser.
-Discovery only. No form entry or submission. Each job sends public website text, field labels,
+Capture and offline preview are separate from sending. Each discovery job sends public website text, field labels,
 and candidate links to the selected provider. API billing applies, including one short setup check.
 No Browser Use cloud account or Codex required. Use a dedicated key for a trusted endpoint.
 After installation edit config.json and double-click Configure-AI.cmd to apply AI settings only.
@@ -38,3 +38,7 @@ Unregister-ScheduledTask -TaskName OrderPinISO-Update -Confirm:$false
 sc.exe delete OrderPinISO
 Remove only the installed OrderPinISO folder under Program Files (contains worker.key and openai.key)
 and its ProgramData logs if no longer needed. Revoke the dedicated OpenAI project key separately.
+
+CRM: save public business answers, review captured fields and run offline previews.
+Only explicit per-domain approval can authorize one real HTTPS POST. Check receipts in CRM.
+Do not resend unknown outcomes. A website receipt does not prove inbox delivery.
