@@ -81,12 +81,11 @@ def settings(raw):
     name = cfg.get("model", "gpt-4.1").strip()
     key = cfg["key"].strip()
     parsed = urlsplit(url)
-    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
     if (
         not parsed.hostname
         or parsed.username is not None
         or parsed.port == 0
-        or (parsed.scheme != "https" and not (parsed.scheme == "http" and local))
+        or parsed.scheme not in {"http", "https"}
         or re.search(r"[\\?#\s]", url)
         or url.endswith(("/chat/completions", "/responses"))
     ):

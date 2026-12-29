@@ -1,12 +1,12 @@
-OrderPin ISO Worker 2.2 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
+OrderPin ISO Worker 2.2.1 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
 Python 3.13 + Browser Use 1.0.12 + OpenAI gpt-4.1. The Go service handles CRM and the isolated browser.
 Discovery only. No form entry or submission. Each job sends public website text, field labels,
 and candidate links to the selected provider. API billing applies, including one short setup check.
 No Browser Use cloud account or Codex required. Use a dedicated key for a trusted endpoint.
 After installation edit config.json and double-click Configure-AI.cmd to apply AI settings only.
 Default: https://api.openai.com/v1 and gpt-4.1. Check that the endpoint matches the API key.
-For compatible providers use an HTTPS base URL, without /chat/completions. Tool calling is required.
-HTTP is allowed only on loopback. A successful check applies to the next job.
+Use an HTTP or HTTPS base URL without /chat/completions. Tool calling is required.
+HTTP sends API keys and page content in clear text. Use it only on trusted networks.
 
 1. Visit https://releases.luohuagen.xyz/admin#/prospects/discovery as an administrator.
 2. Add one device per PC, keep the one-time key private. Default concurrency: 2.

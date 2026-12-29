@@ -59,8 +59,11 @@ if (!$secret -or ($secret + $url + $name) -match '[^\x21-\x7e]') { throw 'Set ap
 function Read-AIConfig {
     try { $uri = [uri]$url } catch { throw 'Invalid base_url in config.json.' }
     if (!$uri.IsAbsoluteUri -or !$uri.Host -or $uri.UserInfo -or $url -match '[\\?#\s]|/(chat/completions|responses)$' -or
-        ($uri.Scheme -ne 'https' -and !($uri.Scheme -eq 'http' -and $uri.IsLoopback))) {
-        throw 'Enter an HTTPS base URL such as https://api.openai.com/v1 without credentials, query, or /chat/completions. HTTP is local only.'
+        $uri.Scheme -notin @('http','https') -or $uri.Port -eq 0) {
+        throw 'Enter an HTTP or HTTPS base URL without credentials, query, /responses or /chat/completions.'
+    }
+    if ($uri.Scheme -eq 'http') {
+        Write-Warning 'HTTP sends the API key and page text unencrypted. Use only on trusted networks.'
     }
     Write-Host "Testing $name at $url with one short billable request."
     $json = @{base_url=$url;model=$name;key=$secret} | ConvertTo-Json -Compress

@@ -14,7 +14,7 @@ Windows 服务从 CRM 领取官网检查任务，通过 Edge、Python Browser Us
 
 已安装的设备只需编辑解压目录中的 config.json，然后双击 Configure-AI.cmd。此模式忽略 worker_key，无需重新安装。请确认 base_url 和 api_key 属于同一服务。默认使用 https://api.openai.com/v1 和 gpt-4.1。
 
-只填写基础路径，例如 `https://gateway.example.com/v1`，不要附加 `/chat/completions` 或 `/responses`。远程服务使用 HTTPS，本机可用 `http://127.0.0.1:端口/v1`。兼容服务需支持 Chat Completions 和工具调用。请确认服务可信，模型请求会携带密钥及公开网页内容。检查成功后下一项任务生效。
+只填写基础路径，例如 `https://gateway.example.com/v1` 或 `http://192.168.1.20:8000/v1`，不要附加 `/chat/completions` 或 `/responses`。兼容服务需支持 Chat Completions 和工具调用。HTTP 会明文传输 API Key 和网页内容，建议只在可信内网中使用。检查成功后下一项任务生效。
 
 ## 手动构建
 

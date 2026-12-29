@@ -11,7 +11,12 @@ class Tests(unittest.TestCase):
         self.assertEqual(
             settings("legacy"), ("https://api.openai.com/v1", "gpt-4.1", "legacy")
         )
-        for base in ["https://proxy.example.org/path/v1", "http://127.0.0.1:1234/v1"]:
+        for base in [
+            "https://proxy.example.org/path/v1",
+            "http://127.0.0.1:1234/v1",
+            "http://192.168.1.20:8000/v1",
+            "http://gateway.example.org/api/v1",
+        ]:
             self.assertEqual(
                 settings(
                     json.dumps(dict(base_url=base + "/", model="demo", key="test"))
@@ -19,7 +24,9 @@ class Tests(unittest.TestCase):
                 (base, "demo", "test"),
             )
         for base in [
-            "http://example.org",
+            "ftp://example.org",
+            "http://api.example.org:0/v1",
+            "http://example.org/v1/responses",
             "https://a:b@example.org",
             "https://proxy.org/v1/chat/completions",
             "https://x.org/?token=123",

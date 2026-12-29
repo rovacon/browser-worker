@@ -31,12 +31,12 @@ jobs:
           if ((Get-Service OrderPinISO).Status -ne 'Running') { throw 'Worker did not start' }
           $path = "$env:ProgramFiles\OrderPinISO\openai.key"
           if ((Get-Content -Raw $path | ConvertFrom-Json).base_url -ne 'https://api.openai.com/v1') { throw 'Wrong default' }
-          $fixture.base_url = 'https://gateway.example.org/api/v1/'
+          $fixture.base_url = 'http://192.168.1.20:8000/v1/'
           $fixture.worker_key = ''
           $fixture.model = 'demo'
           $fixture | ConvertTo-Json | Set-Content -Encoding UTF8 config.json
           .\Install.ps1 -ConfigureAI
-          if ((Get-Content -Raw $path | ConvertFrom-Json).base_url -ne 'https://gateway.example.org/api/v1') { throw 'Wrong endpoint' }
+          if ((Get-Content -Raw $path | ConvertFrom-Json).base_url -ne 'http://192.168.1.20:8000/v1') { throw 'Wrong endpoint' }
           if ((Get-Content -Raw $path | ConvertFrom-Json).model -ne 'demo') { throw 'Wrong model' }
           if ((Get-Content -Raw "$env:ProgramFiles\OrderPinISO\worker.key") -ne ('opw_' + ('x' * 43))) { throw 'CRM key changed' }
           Stop-Service OrderPinISO
