@@ -28,7 +28,7 @@ func renderPage(parent context.Context, u *url.URL, source []byte) (string, erro
 func browserRun(ctx context.Context, u *url.URL, source []byte, profile string, use func(context.Context) (string, error)) (string, error) {
 	opts := append([]chromedp.ExecAllocatorOption{}, chromedp.DefaultExecAllocatorOptions[:]...)
 	if use != nil {
-		opts = append(opts, chromedp.UserDataDir(profile))
+		opts = append(opts, chromedp.UserDataDir(profile), chromedp.WindowSize(1400, 1400))
 	}
 	opts = append(opts, chromedp.ProxyServer("http://127.0.0.1:1"), chromedp.Flag("proxy-bypass-list", "<-loopback>"), chromedp.Flag("no-sandbox", false), chromedp.Flag("disable-quic", true), chromedp.Flag("disable-extensions", true), chromedp.Flag("force-webrtc-ip-handling-policy", "disable_non_proxied_udp"))
 	if runtime.GOOS == "windows" {

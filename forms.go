@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image/jpeg"
 	"io"
 	"log"
 	"net/http"
@@ -30,6 +31,7 @@ var formScript string
 
 type freezeKey struct{}
 type snapshot struct {
+	Clip   *page.Viewport  `json:"clip"`
 	URL    string          `json:"url"`
 	Title  string          `json:"title"`
 	Meta   json.RawMessage `json:"meta"`
@@ -85,11 +87,26 @@ func readForm(tab context.Context, payload string) (snapshot, error) {
 	}))
 	return out, err
 }
-func photo(tab context.Context) string {
+func photo(tab context.Context, issues *[]string) string {
 	var data []byte
-	// Compress viewport evidence before upload.
-	_ = chromedp.Run(tab, chromedp.Sleep(300*time.Millisecond), chromedp.ActionFunc(func(ctx context.Context) error {
-		b, e := page.CaptureScreenshot().WithFormat(page.CaptureScreenshotFormatJpeg).WithQuality(68).Do(ctx)
+	// Capture the actual fields, including those outside the current viewport.
+	_ = chromedp.Run(tab, chromedp.Sleep(600*time.Millisecond))
+	bounds, _ := readForm(tab, `{"bounds":true}`)
+	if issues != nil {
+		*issues = append(*issues, bounds.Issues...)
+		if bounds.Clip == nil {
+			*issues = append(*issues, "无法定位完整表单")
+		}
+	}
+	_ = chromedp.Run(tab, chromedp.ActionFunc(func(ctx context.Context) error {
+		shot := page.CaptureScreenshot().WithFormat(page.CaptureScreenshotFormatJpeg).WithQuality(72)
+		if bounds.Clip != nil {
+			shot = shot.WithCaptureBeyondViewport(true).WithClip(bounds.Clip)
+		}
+		b, e := shot.Do(ctx)
+		if len(b) > 300000 {
+			b, e = shot.WithQuality(42).Do(ctx)
+		}
 		if e == nil {
 			data = b
 		}
@@ -98,7 +115,20 @@ func photo(tab context.Context) string {
 	if len(data) > 300000 || len(data) < 4 || data[0] != 255 {
 		return ""
 	}
-	return base64.StdEncoding.EncodeToString(data)
+	img, err := jpeg.Decode(bytes.NewReader(data))
+	if err != nil {
+		return ""
+	}
+	first := img.At(0, 0)
+	area := img.Bounds()
+	for y := 0; y < area.Dy(); y += 2 {
+		for x := 0; x < area.Dx(); x += 2 {
+			if img.At(x, y) != first {
+				return base64.StdEncoding.EncodeToString(data)
+			}
+		}
+	}
+	return ""
 }
 func receipt(code int, contentType string, b []byte) map[string]string {
 	sig := map[string]string{"body_sha256": digest(b)}
@@ -218,7 +248,7 @@ func collect(ctx context.Context, j job, permit func() error) evidence {
 		ev.Title = s.Title
 		ev.Meta = s.Meta
 		ev.Extra = s.Extra
-		ev.Before = photo(tab)
+		ev.Before = photo(tab, nil)
 		if string(s.Meta) == "null" || len(s.Meta) == 0 {
 			ev.Issues = []string{"未检测到标准表单"}
 			return "", nil
@@ -251,8 +281,8 @@ func collect(ctx context.Context, j job, permit func() error) evidence {
 		if err != nil {
 			return "", err
 		}
-		ev.After = photo(tab)
 		ev.Issues = filled.Issues
+		ev.After = photo(tab, &ev.Issues)
 		if m.Reason != "" {
 			ev.Issues = append(ev.Issues, m.Reason)
 		}

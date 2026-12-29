@@ -35,11 +35,21 @@
     extra:forms.slice(1,5).map(x=>x.meta.fields),blocked:false,issues:[],pairs:[]};
  if(!chosen)return answer;
  const {list,f,meta}=chosen;
+ if(payload?.bounds){
+    if(list.some(e=>!e.checkVisibility({checkOpacity:true,checkVisibilityCSS:true})))answer.issues.push('表单不可见，请人工复核');
+    const rects=[...list,...buttons(f)].map(e=>e.getBoundingClientRect());
+    const left=Math.max(0,Math.floor(scrollX+Math.min(...rects.map(r=>r.left))-36));
+    const top=Math.max(0,Math.floor(scrollY+Math.min(...rects.map(r=>r.top))-80));
+    const w=Math.ceil(scrollX+Math.max(...rects.map(r=>r.right))+36)-left;
+    const h=Math.ceil(scrollY+Math.max(...rects.map(r=>r.bottom))+65)-top;
+    if(w>0&&h>0&&w<=2400&&h<=6000)answer.clip={x:left,y:top,width:w,height:h,scale:Math.min(1,1200/w,2400/h)};
+    return answer;
+ }
  if(payload?.simulate){
     if(!meta.reason && meta.dynamic && f.checkValidity()) f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
     return answer;
  }
- f.scrollIntoView({block:'center',behavior:'instant'});
+ window.scrollTo({top:Math.max(0,scrollY+list[0].getBoundingClientRect().top-220),behavior:'instant'});
  if(!payload)return answer;
  const canonical=x=>JSON.stringify(x,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.entries(v).sort(([a],[b])=>a.localeCompare(b))):v);
  if(canonical(meta)!==canonical(payload.meta)) {answer.issues.push('表单结构已变化');return answer}
