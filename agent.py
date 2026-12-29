@@ -58,22 +58,52 @@ return {url:location.href,title:cut(document.title),text:cut(document.body.inner
 def clean(raw, home):
     try:
         p = urlsplit(raw)
-        if p.scheme not in ("https", "http") or not p.hostname or p.netloc != p.hostname or len(raw) > 1024:
+        if (
+            p.scheme not in ("https", "http")
+            or not p.hostname
+            or p.netloc != p.hostname
+            or len(raw) > 1024
+        ):
             return ""
-        if p.hostname.removeprefix("www.") != urlsplit(home).hostname.removeprefix("www."):
+        if p.hostname.removeprefix("www.") != urlsplit(home).hostname.removeprefix(
+            "www."
+        ):
             return ""
         return urlunsplit((p.scheme, p.hostname, p.path or "/", "", ""))
     except ValueError:
         return ""
 
 
-def model(key=None):
-    if key is None:
-        key = (ROOT / "openai.key").read_text(encoding="ascii").strip()
-    if not key:
-        raise ValueError("missing key")
-    llm = ChatOpenAI("gpt-4.1", api_key=key, base_url="https://api.openai.com/v1")
-    return Agent(llm.pydantic_model(), output_type=Choice, instructions=PROMPT, retries=1)
+def settings(raw):
+    raw = raw.strip()
+    cfg = json.loads(raw) if raw.startswith("{") else {"key": raw}
+    url = cfg.get("base_url", "https://api.openai.com/v1").strip().rstrip("/")
+    name = cfg.get("model", "gpt-4.1").strip()
+    key = cfg["key"].strip()
+    parsed = urlsplit(url)
+    local = parsed.hostname in {"localhost", "127.0.0.1", "::1"}
+    if (
+        not parsed.hostname
+        or parsed.username is not None
+        or parsed.port == 0
+        or (parsed.scheme != "https" and not (parsed.scheme == "http" and local))
+        or re.search(r"[\\?#\s]", url)
+        or url.endswith(("/chat/completions", "/responses"))
+    ):
+        raise ValueError("invalid Base URL")
+    if not key or not name:
+        raise ValueError("missing key or model")
+    return url, name, key
+
+
+def model(raw=None):
+    if raw is None:
+        raw = (ROOT / "openai.key").read_text(encoding="ascii")
+    url, name, key = settings(raw)
+    llm = ChatOpenAI(name, api_key=key, base_url=url)
+    return Agent(
+        llm.pydantic_model(), output_type=Choice, instructions=PROMPT, retries=1
+    )
 
 
 def report(pages, c, emails):
@@ -83,7 +113,9 @@ def report(pages, c, emails):
     state = c.state
     if state in ("found", "review") and not (form or (page and page["embeds"])):
         state = "empty"
-    phone = bool(re.search(r"phone|mobile|tel\b|callback|cell\b", " ".join(fields), re.I))
+    phone = bool(
+        re.search(r"phone|mobile|tel\b|callback|cell\b", " ".join(fields), re.I)
+    )
     if state == "found" and (
         not form
         or form["risk"]
@@ -130,11 +162,16 @@ async def explore(cdp, site, probe, ai):
                 dest
                 and dest not in seen
                 and not re.search(
-                    r"log.?out|delete|unsubscribe|checkout|sign.?in|download|\.pdf$", dest, re.I
+                    r"log.?out|delete|unsubscribe|checkout|sign.?in|download|\.pdf$",
+                    dest,
+                    re.I,
                 )
             ):
                 links[dest] = title or links.get(dest, "")
-            if re.fullmatch(r"mailto:[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", href, re.I) and len(href) < 90:
+            if (
+                re.fullmatch(r"mailto:[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}", href, re.I)
+                and len(href) < 90
+            ):
                 emails.add(href[7:])
         buttons = snapshot.pop("buttons")
         pages.append(snapshot)
@@ -148,9 +185,11 @@ async def explore(cdp, site, probe, ai):
                 )
             )
         )
-        actions = [["expand", i, label] for i, label, _ in buttons if (url, label) not in clicked] + actions[
-            :100
-        ]
+        actions = [
+            ["expand", i, label]
+            for i, label, _ in buttons
+            if (url, label) not in clicked
+        ] + actions[:100]
         if probe:
             return dict(
                 state="empty",
@@ -158,7 +197,9 @@ async def explore(cdp, site, probe, ai):
             )
         if step == 9:
             actions = []
-        prompt = json.dumps(dict(pages=pages, actions=list(enumerate(actions))), ensure_ascii=False)
+        prompt = json.dumps(
+            dict(pages=pages, actions=list(enumerate(actions))), ensure_ascii=False
+        )
         choice = (await asyncio.wait_for(ai.run(prompt), 75)).output
         if not 0 <= choice.next_id < len(actions):
             return report(pages, choice, emails)
@@ -192,7 +233,9 @@ async def main():
     try:
         await browser.start()
         raw = browser._cdp()
-        session = raw("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        session = raw("Target.attachToTarget", targetId=target, flatten=True)[
+            "sessionId"
+        ]
 
         def cdp(method, **params):
             return raw(method, session, **params)

@@ -1,10 +1,11 @@
-param([switch]$Elevated)
+param([switch]$Elevated,[switch]$ConfigureAI)
 $ErrorActionPreference = 'Stop'
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
     if ($Elevated) { throw 'Administrator permission was not granted.' }
     Write-Host 'Please accept the Windows administrator prompt.'
     $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Elevated'
+    if ($ConfigureAI) { $arguments += ' -ConfigureAI' }
     $child = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru
     exit $child.ExitCode
 }
@@ -35,6 +36,56 @@ foreach ($name in @('agent.py','requirements-win.txt')) {
 }
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+$configFile = Join-Path $installDir 'openai.key'
+$python = Join-Path $installDir 'venv\Scripts\python.exe'
+$agent = Join-Path $installDir 'agent.py'
+function Read-AIConfig {
+    $defaultUrl = 'https://api.openai.com/v1'
+    $defaultModel = 'gpt-4.1'
+    if (Test-Path -LiteralPath $configFile) {
+        $raw = [IO.File]::ReadAllText($configFile).Trim()
+        if ($raw.StartsWith('{')) {
+            $old = $raw | ConvertFrom-Json
+            $defaultUrl = $old.base_url
+            $defaultModel = $old.model
+        }
+    }
+    Write-Host 'Use a trusted API provider. It receives your API key and website text.'
+    $url = (Read-Host "OpenAI Base URL [$defaultUrl]").Trim().TrimEnd('/')
+    if (!$url) { $url = $defaultUrl }
+    $uri = [uri]$url
+    if (!$uri.IsAbsoluteUri -or !$uri.Host -or $uri.UserInfo -or $url -match '[\\?#\s]|/(chat/completions|responses)$' -or
+        ($uri.Scheme -ne 'https' -and !($uri.Scheme -eq 'http' -and $uri.IsLoopback))) {
+        throw 'Enter an HTTPS base URL such as https://api.openai.com/v1 without credentials, query, or /chat/completions. HTTP is local only.'
+    }
+    $name = (Read-Host "Model [$defaultModel]").Trim()
+    if (!$name) { $name = $defaultModel }
+    Write-Host "Testing $name at $url with one short billable request."
+    $secret = [System.Net.NetworkCredential]::new('',(Read-Host 'Paste OpenAI compatible API key (hidden)' -AsSecureString)).Password.Trim()
+    if (!$secret -or ($secret + $url + $name) -match '[^\x21-\x7e]') { throw 'Enter a key, URL and model without spaces or non-ASCII characters.' }
+    $json = @{base_url=$url;model=$name;key=$secret} | ConvertTo-Json -Compress
+    $json | & $python -I -B (Join-Path $PSScriptRoot 'agent.py') --check | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw 'AI check failed. Check Base URL, key, model access and tool calling support. Settings unchanged.' }
+    return $json
+}
+function Save-AIConfig([string]$Config) {
+    $tmp = Join-Path $installDir ([IO.Path]::GetRandomFileName())
+    try {
+        [IO.File]::WriteAllText($tmp,$Config,[Text.Encoding]::ASCII)
+        if (Test-Path -LiteralPath $configFile) { [IO.File]::Replace($tmp,$configFile,[System.Management.Automation.Language.NullString]::Value) }
+        else { [IO.File]::Move($tmp,$configFile) }
+    } finally {
+        if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp }
+    }
+}
+if ($ConfigureAI) {
+    if (!$previous -or !(Test-Path -LiteralPath $python)) { throw 'Run Install.cmd first.' }
+    $config = Read-AIConfig
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'agent.py') -Destination $agent -Force
+    Save-AIConfig $config
+    Write-Host 'AI settings saved. The next task will use the new endpoint.'
+    exit 0
+}
 $sourceExe = Join-Path $PSScriptRoot 'OrderPinISO.exe'
 if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
     Write-Host 'Source checkout detected. Downloading the Windows x64 service from GitHub Releases...'
@@ -48,8 +99,6 @@ if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
 $key = Read-Host 'Paste CRM Worker key (hidden)' -AsSecureString
 $token = [System.Net.NetworkCredential]::new('',$key).Password.Trim()
 if ($token -notmatch '^opw_[A-Za-z0-9_-]{43}$') { throw 'Invalid key format. Copy the entire worker key.' }
-$openai = [System.Net.NetworkCredential]::new('',(Read-Host 'Paste OpenAI API key (hidden)' -AsSecureString)).Password.Trim()
-if ($openai -notmatch '^sk-[a-zA-Z0-9_-]{12,}$') { throw 'Invalid OpenAI key format.' }
 function Invoke-Checked {
     param([string]$Tool, [string[]]$Parameters)
     & $Tool @Parameters
@@ -73,10 +122,7 @@ $uv = (Get-ChildItem $uvDir -Filter 'uv.exe' -Recurse | Select-Object -First 1).
 if (!$uv) { throw 'uv.exe missing' }
 Invoke-Checked $uv @('venv','--allow-existing','--python','3.13','--managed-python',$venv)
 Invoke-Checked $uv @('pip','install','--python',$python,'--require-hashes','--only-binary',':all:','-r',(Join-Path $PSScriptRoot 'requirements-win.txt'))
-$agent = Join-Path $installDir 'agent.py'
-Write-Host 'Checking OpenAI access with one short request (billable)...'
-$openai | & $python -I -B (Join-Path $PSScriptRoot 'agent.py') --check
-if ($LASTEXITCODE -ne 0) { throw 'OpenAI check failed. Check API key, billing, gpt-4.1 access and network. Run installer again.' }
+$config = Read-AIConfig
 if ($previous) { Stop-Service -Name $serviceName }
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'agent.py') -Destination $agent -Force
 Copy-Item -LiteralPath $sourceExe -Destination $workerExe -Force
@@ -98,8 +144,8 @@ Invoke-Checked sc.exe @('sidtype',$serviceName,'unrestricted')
 Invoke-Checked icacls.exe @($installDir,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','NT SERVICE\OrderPinISO:(OI)(CI)RX')
 Invoke-Checked icacls.exe @($logDir,'/grant:r','NT SERVICE\OrderPinISO:(OI)(CI)M')
 [System.IO.File]::WriteAllText($keyFile,$token,[System.Text.Encoding]::ASCII)
-[System.IO.File]::WriteAllText((Join-Path $installDir 'openai.key'),$openai,[System.Text.Encoding]::ASCII)
-$openai = $null
+Save-AIConfig $config
+$config = $null
 $token = $null
 Invoke-Checked sc.exe @('failure',$serviceName,'reset=','86400','actions=','restart/10000/restart/30000/restart/60000')
 Invoke-Checked sc.exe @('failureflag',$serviceName,'1')
