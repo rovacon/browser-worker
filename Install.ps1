@@ -102,8 +102,8 @@ if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
     Write-Host 'Source checkout detected. Downloading the Windows x64 service from GitHub Releases...'
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
     $sourceExe = Join-Path $installDir 'OrderPinISO.download'
-    Invoke-WebRequest -UseBasicParsing 'https://github.com/rovacon/browser-worker/releases/download/worker-v2.4.0/OrderPinISO.exe' -OutFile $sourceExe
-    if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne 'c70457d2d2f2727de4fd8a2a2dda1e3e3e769b18dd32505b6a28491556f8029d') {
+    Invoke-WebRequest -UseBasicParsing 'https://github.com/rovacon/browser-worker/releases/download/worker-v2.4.1/OrderPinISO.exe' -OutFile $sourceExe
+    if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne 'a47affb37323ef6628be4eb71f94877a709aaeca14c805d2a19cf2e4ddea9ba7') {
         throw 'Worker checksum failed. Download the full Windows release ZIP and retry.'
     }
 }
