@@ -15,10 +15,29 @@ function Record([string]$message) {
     Add-Content -LiteralPath (Join-Path $dir 'updates.log') -Value "$(Get-Date -Format s) $message" -Encoding UTF8
     Write-Host $message
 }
-function Restore-Worker {
+function Stop-Worker {
+    $processId = (Get-CimInstance Win32_Service -Filter "Name='OrderPinISO'").ProcessId
+    $proc = if ($processId) { Get-Process -Id $processId -ErrorAction SilentlyContinue }
     Stop-Service OrderPinISO
-    foreach ($file in $runtime) { Copy-Item -LiteralPath (Join-Path $backup $file) -Destination $dir -Force }
+    if ($proc -and !$proc.WaitForExit(30000)) { throw 'Timed out waiting for the worker process to exit' }
+}
+function Install-Runtime([string]$Source) {
+    Stop-Worker
+    foreach ($file in $runtime) {
+        for ($attempt = 0; ; $attempt++) {
+            try {
+                Copy-Item -LiteralPath (Join-Path $Source $file) -Destination $dir -Force
+                break
+            } catch [IO.IOException] {
+                if ($attempt -ge 15) { throw }
+                Start-Sleep -Seconds 1
+            }
+        }
+    }
     Start-Service OrderPinISO
+}
+function Restore-Worker {
+    Install-Runtime $backup
     Remove-Item -LiteralPath $pending
     Record 'Previous version restored'
 }
@@ -64,9 +83,7 @@ try {
     New-Item -Type Directory -Path $backup -Force | Out-Null
     foreach ($file in $runtime) { Copy-Item -LiteralPath (Join-Path $dir $file) -Destination $backup -Force }
     [IO.File]::WriteAllText($pending,$current)
-    Stop-Service OrderPinISO
-    foreach ($file in $runtime) { Copy-Item -LiteralPath (Join-Path $stage $file) -Destination $dir -Force }
-    Start-Service OrderPinISO
+    Install-Runtime $stage
     Start-Sleep 5
     if ((Get-Service OrderPinISO).Status -ne 'Running') { throw 'Worker failed startup check' }
     Remove-Item -LiteralPath $pending

@@ -1,4 +1,4 @@
-OrderPin ISO Worker 2.3.0 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
+OrderPin ISO Worker 2.3.1 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
 Existing 2.0-2.2 AI installs: pause in CRM, wait for zero running jobs, then run Upgrade.cmd
 once and resume in CRM. Existing credentials stay in place. New installs use Install.cmd.
 Hourly signed application updates via OrderPinISO-Update. Logs in Program Files\OrderPinISO\updates.log.

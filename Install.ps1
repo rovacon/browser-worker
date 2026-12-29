@@ -134,7 +134,11 @@ Invoke-Checked $uv @('pip','install','--python',$python,'--require-hashes','--on
 $config = Read-AIConfig
 }
 if ((Get-ScheduledTask -TaskName 'OrderPinISO-Update' -ErrorAction SilentlyContinue).State -eq 'Running') { throw 'Update in progress. Try again later.' }
-if ($previous) { Stop-Service -Name $serviceName }
+if ($previous) {
+    $proc = if ($oldService.ProcessId) { Get-Process -Id $oldService.ProcessId -ErrorAction SilentlyContinue }
+    Stop-Service -Name $serviceName
+    if ($proc -and !$proc.WaitForExit(30000)) { throw 'Timed out waiting for the old worker process to exit' }
+}
 foreach ($file in @('Update.ps1','version.txt','requirements-win.txt')) {
     Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $installDir -Force
 }
