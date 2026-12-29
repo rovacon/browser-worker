@@ -1,0 +1,12 @@
+*.key
+.env
+.env.*
+*.log
+*.exe
+*.zip
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.DS_Store
+/iso-web
