@@ -138,7 +138,10 @@ def report(pages, c, emails):
     )
 
 
+stage = "startup"
+
 async def explore(cdp, site, probe, ai):
+    global stage
     pages, links, seen, emails, clicked = [], {}, set(), set(), set()
 
     def js(code):
@@ -149,6 +152,7 @@ async def explore(cdp, site, probe, ai):
 
     for step in range(10):
         await asyncio.sleep(1.6)
+        stage = "read_page"
         snapshot = js(READ)
         url = clean(snapshot["url"], site)
         if not url:
@@ -199,7 +203,9 @@ async def explore(cdp, site, probe, ai):
         prompt = json.dumps(
             dict(pages=pages, actions=list(enumerate(actions))), ensure_ascii=False
         )
+        stage = "model"
         choice = (await asyncio.wait_for(ai.run(prompt), 75)).output
+        stage = "navigate"
         if not 0 <= choice.next_id < len(actions):
             return report(pages, choice, emails)
         act, value, label = actions[choice.next_id]
@@ -249,6 +255,8 @@ if __name__ == "__main__":
     try:
         asyncio.run(main())
     except Exception as exc:
+        if len(sys.argv) >= 5 and "--probe" not in sys.argv:
+            Path(sys.argv[3]).write_text(json.dumps({"stage": stage, "error": type(exc).__name__}), encoding="utf-8")
         print("Browser Use error:", type(exc).__name__, file=sys.stderr)
         if "--probe" in sys.argv:
             raise

@@ -38,7 +38,14 @@ func intelligent(ctx context.Context, site string) result {
 	}
 	intro := "AI 未确认 · 规则补查 · "
 	if err != nil {
-		intro = "AI 异常 · 规则补查 · "
+		code := "浏览器启动或首页访问失败"
+		if a.Err() == context.DeadlineExceeded {
+			code = "任务超时"
+		}
+		if strings.HasPrefix(err.Error(), "stage:") {
+			code = strings.TrimPrefix(err.Error(), "stage:")
+		}
+		intro = "AI 异常（" + code + "） · 规则补查 · "
 	}
 	alt.Note = short(intro+alt.Note, 490)
 	return alt
@@ -82,7 +89,17 @@ func aiScan(ctx context.Context, site string, probe bool) (result, error) {
 			cmd.Stderr = os.Stderr
 		}
 		if err := cmd.Run(); err != nil {
-			return "", fmt.Errorf("python: %w", err)
+			if tab.Err() != nil {
+				return "", fmt.Errorf("stage:任务超时或取消")
+			}
+			var failure struct {
+				Stage string
+				Error string
+			}
+			if b, readErr := os.ReadFile(out); readErr == nil && json.Unmarshal(b, &failure) == nil && rx("^[a-z_]{1,30}$").MatchString(failure.Stage) && rx("^[a-z_]{1,60}$").MatchString(failure.Error) {
+				return "", fmt.Errorf("stage:%s/%s", failure.Stage, failure.Error)
+			}
+			return "", fmt.Errorf("stage:Python 启动或运行失败")
 		}
 		b, err := os.ReadFile(out)
 		if err != nil {

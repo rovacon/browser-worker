@@ -115,6 +115,17 @@ func run(ctx context.Context) {
 	var jobs sync.WaitGroup
 	defer jobs.Wait()
 	for ctx.Err() == nil {
+		// Acknowledge an upgrade only between claims, after all result uploads finish.
+		marker := filepath.Join(dir, "update.request")
+		if st, err := os.Stat(marker); err == nil && time.Since(st.ModTime()) < 15*time.Minute {
+			jobs.Wait()
+			if nonce, err := os.ReadFile(marker); err == nil && len(nonce) == 32 {
+				ack := filepath.Join(os.Getenv("ProgramData"), "OrderPinISO", "logs", "update.ready")
+				_ = os.WriteFile(ack, nonce, 0600)
+				wait(ctx, 2*time.Second)
+				continue
+			}
+		}
 		var j job
 		err := c.call(ctx, "claim", struct{}{}, &j)
 		if err != nil {
