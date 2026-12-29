@@ -1,4 +1,4 @@
-param([switch]$Elevated,[switch]$ConfigureAI)
+param([switch]$Elevated,[switch]$ConfigureAI,[switch]$Upgrade)
 $ErrorActionPreference = 'Stop'
 $principal = [Security.Principal.WindowsPrincipal]::new([Security.Principal.WindowsIdentity]::GetCurrent())
 if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
@@ -6,6 +6,7 @@ if (!$principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
     Write-Host 'Please accept the Windows administrator prompt.'
     $arguments = '-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '" -Elevated'
     if ($ConfigureAI) { $arguments += ' -ConfigureAI' }
+    if ($Upgrade) { $arguments += ' -Upgrade' }
     $child = Start-Process -FilePath "$PSHOME\powershell.exe" -ArgumentList $arguments -Verb RunAs -Wait -PassThru
     exit $child.ExitCode
 }
@@ -31,7 +32,7 @@ if ($previous) {
     $oldService = Get-CimInstance Win32_Service -Filter "Name='OrderPinISO'"
     if ($oldService.PathName.Trim('"') -ne $workerExe -or $oldService.StartName -ne 'NT AUTHORITY\LocalService') { throw 'Service name already used.' }
 }
-foreach ($name in @('agent.py','requirements-win.txt')) {
+foreach ($name in @('agent.py','requirements-win.txt','Update.ps1','version.txt')) {
     if (!(Test-Path -LiteralPath (Join-Path $PSScriptRoot $name) -PathType Leaf)) { throw "Missing $name. Extract the entire ZIP first." }
 }
 $ProgressPreference = 'SilentlyContinue'
@@ -39,6 +40,12 @@ $ProgressPreference = 'SilentlyContinue'
 $configFile = Join-Path $installDir 'openai.key'
 $python = Join-Path $installDir 'venv\Scripts\python.exe'
 $agent = Join-Path $installDir 'agent.py'
+if ($Upgrade) {
+    if (!$previous -or !(Test-Path $python) -or !(Test-Path $configFile) -or !(Test-Path $keyFile)) { throw 'Run Install.cmd first.' }
+    if (Test-Path (Join-Path $installDir 'requirements-win.txt')) {
+        if ((Get-FileHash (Join-Path $installDir 'requirements-win.txt')).Hash -ne (Get-FileHash (Join-Path $PSScriptRoot 'requirements-win.txt')).Hash) { throw 'Dependency change requires Install.cmd' }
+    }
+} else {
 $inputFile = Join-Path $PSScriptRoot 'config.json'
 if (!(Test-Path -LiteralPath $inputFile -PathType Leaf)) { throw 'Copy config.example.json to config.json and edit it before installing.' }
 try {
@@ -56,6 +63,7 @@ $secret = ([string]$settings.api_key).Trim()
 if (!$url) { $url = 'https://api.openai.com/v1' }
 if (!$name) { $name = 'gpt-4.1' }
 if (!$secret -or ($secret + $url + $name) -match '[^\x21-\x7e]') { throw 'Set api_key, base_url and model in config.json. Use printable ASCII without spaces.' }
+}
 function Read-AIConfig {
     try { $uri = [uri]$url } catch { throw 'Invalid base_url in config.json.' }
     if (!$uri.IsAbsoluteUri -or !$uri.Host -or $uri.UserInfo -or $url -match '[\\?#\s]|/(chat/completions|responses)$' -or
@@ -94,8 +102,8 @@ if (!(Test-Path -LiteralPath $sourceExe -PathType Leaf)) {
     Write-Host 'Source checkout detected. Downloading the Windows x64 service from GitHub Releases...'
     New-Item -ItemType Directory -Force -Path $installDir | Out-Null
     $sourceExe = Join-Path $installDir 'OrderPinISO.download'
-    Invoke-WebRequest -UseBasicParsing 'https://github.com/rovacon/browser-worker/releases/download/worker-v2.0.0/OrderPinISO.exe' -OutFile $sourceExe
-    if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne 'bfbe2ef4f0a388a468e1a99313ba8c58ae19c5f5e2529871624aad7cde1b1b53') {
+    Invoke-WebRequest -UseBasicParsing 'https://github.com/rovacon/browser-worker/releases/download/worker-v2.3.0/OrderPinISO.exe' -OutFile $sourceExe
+    if ((Get-FileHash -LiteralPath $sourceExe -Algorithm SHA256).Hash -ne 'f061a904fa8b0693d7677b2ba97a5935104012432935e254b631e22fc29697ee') {
         throw 'Worker checksum failed. Download the full Windows release ZIP and retry.'
     }
 }
@@ -104,6 +112,7 @@ function Invoke-Checked {
     & $Tool @Parameters
     if ($LASTEXITCODE -ne 0) { throw "Command failed: $Tool" }
 }
+if (!$Upgrade) {
 Write-Host 'Installing Python 3.13 and Browser Use. Initial setup may take several minutes.'
 New-Item -ItemType Directory -Force -Path $installDir,$logDir | Out-Null
 $env:UV_PYTHON_INSTALL_DIR = Join-Path $installDir 'python'
@@ -123,7 +132,12 @@ if (!$uv) { throw 'uv.exe missing' }
 Invoke-Checked $uv @('venv','--allow-existing','--python','3.13','--managed-python',$venv)
 Invoke-Checked $uv @('pip','install','--python',$python,'--require-hashes','--only-binary',':all:','-r',(Join-Path $PSScriptRoot 'requirements-win.txt'))
 $config = Read-AIConfig
+}
+if ((Get-ScheduledTask -TaskName 'OrderPinISO-Update' -ErrorAction SilentlyContinue).State -eq 'Running') { throw 'Update in progress. Try again later.' }
 if ($previous) { Stop-Service -Name $serviceName }
+foreach ($file in @('Update.ps1','version.txt','requirements-win.txt')) {
+    Copy-Item -LiteralPath (Join-Path $PSScriptRoot $file) -Destination $installDir -Force
+}
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'agent.py') -Destination $agent -Force
 Copy-Item -LiteralPath $sourceExe -Destination $workerExe -Force
 if ($sourceExe -eq (Join-Path $installDir 'OrderPinISO.download')) { Remove-Item -LiteralPath $sourceExe }
@@ -143,12 +157,18 @@ if (-not $previous) {
 Invoke-Checked sc.exe @('sidtype',$serviceName,'unrestricted')
 Invoke-Checked icacls.exe @($installDir,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','NT SERVICE\OrderPinISO:(OI)(CI)RX')
 Invoke-Checked icacls.exe @($logDir,'/grant:r','NT SERVICE\OrderPinISO:(OI)(CI)M')
+if (!$Upgrade) {
 [System.IO.File]::WriteAllText($keyFile,$token,[System.Text.Encoding]::ASCII)
 Save-AIConfig $config
 $config = $null
 $token = $null
+}
 Invoke-Checked sc.exe @('failure',$serviceName,'reset=','86400','actions=','restart/10000/restart/30000/restart/60000')
 Invoke-Checked sc.exe @('failureflag',$serviceName,'1')
 Start-Service -Name $serviceName
+$action = New-ScheduledTaskAction -Execute "$PSHOME\powershell.exe" -Argument ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "' + (Join-Path $installDir 'Update.ps1') + '"')
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(5) -RepetitionInterval (New-TimeSpan -Hours 1)
+$options = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 25) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
+Register-ScheduledTask -TaskName 'OrderPinISO-Update' -Action $action -Trigger $trigger -Settings $options -User 'SYSTEM' -RunLevel Highest -Force | Out-Null
 Get-Service -Name $serviceName
 Write-Host 'Installed. Check the device heartbeat in CRM. Logs:' $logDir

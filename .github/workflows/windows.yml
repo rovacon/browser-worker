@@ -39,5 +39,18 @@ jobs:
           if ((Get-Content -Raw $path | ConvertFrom-Json).base_url -ne 'http://192.168.1.20:8000/v1') { throw 'Wrong endpoint' }
           if ((Get-Content -Raw $path | ConvertFrom-Json).model -ne 'demo') { throw 'Wrong model' }
           if ((Get-Content -Raw "$env:ProgramFiles\OrderPinISO\worker.key") -ne ('opw_' + ('x' * 43))) { throw 'CRM key changed' }
+          Remove-Item config.json
+          .\Install.ps1 -Upgrade
+          Get-ScheduledTask -TaskName 'OrderPinISO-Update' -ErrorAction Stop
+          if ((Get-Content -Raw $path | ConvertFrom-Json).model -ne 'demo') { throw 'Config lost on upgrade' }
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch') {
+            $dir = "$env:ProgramFiles\OrderPinISO"
+            $version = (Get-Content -Raw version.txt).Trim()
+            Set-Content -Path "$dir\version.txt" -Value '2.2.1'
+            & "$dir\Update.ps1" -Release $version
+            if ((Get-Content -Raw "$dir\version.txt").Trim() -ne $version) { throw 'Upgrade did not apply' }
+            if ((Get-Content -Raw $path | ConvertFrom-Json).model -ne 'demo') { throw 'Config lost' }
+            if ((Get-Service OrderPinISO).Status -ne 'Running') { throw 'Service failed after upgrade' }
+          }
           Stop-Service OrderPinISO
           & "$env:ProgramFiles\OrderPinISO\venv\Scripts\python.exe" -m unittest test_agent

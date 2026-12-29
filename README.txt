@@ -1,4 +1,8 @@
-OrderPin ISO Worker 2.2.1 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
+OrderPin ISO Worker 2.3.0 - Windows 11 x64, system Microsoft Edge, Windows PowerShell 5.1
+Existing 2.0-2.2 AI installs: pause in CRM, wait for zero running jobs, then run Upgrade.cmd
+once and resume in CRM. Existing credentials stay in place. New installs use Install.cmd.
+Hourly signed application updates via OrderPinISO-Update. Logs in Program Files\OrderPinISO\updates.log.
+Changes to dependencies or updater require manual install. Disable the scheduled task to opt out.
 Python 3.13 + Browser Use 1.0.12 + OpenAI gpt-4.1. The Go service handles CRM and the isolated browser.
 Discovery only. No form entry or submission. Each job sends public website text, field labels,
 and candidate links to the selected provider. API billing applies, including one short setup check.
@@ -30,6 +34,7 @@ Network: outbound HTTPS to releases.luohuagen.xyz, public HTTP/HTTPS sites and D
 For a new key revoke the previous device in CRM, create a new one and rerun Install.cmd.
 Uninstall: revoke the device in CRM first, then in elevated PowerShell:
 Stop-Service OrderPinISO
+Unregister-ScheduledTask -TaskName OrderPinISO-Update -Confirm:$false
 sc.exe delete OrderPinISO
 Remove only the installed OrderPinISO folder under Program Files (contains worker.key and openai.key)
 and its ProgramData logs if no longer needed. Revoke the dedicated OpenAI project key separately.

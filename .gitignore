@@ -1,4 +1,6 @@
 *.key
+*.pem
+update.json
 config.json
 config.json.*
 config.local.*

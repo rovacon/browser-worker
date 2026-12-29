@@ -1,6 +1,6 @@
 @echo off
 setlocal
-if not exist "%~dp0config.json" (
+if /i not "%~1"=="-Upgrade" if not exist "%~dp0config.json" (
   if not exist "%~dp0config.example.json" (
     echo Extract the entire ZIP first. Missing config.example.json.
     pause
@@ -24,6 +24,7 @@ if not exist "%~dp0Install.ps1" (
 set "ps=%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe"
 if exist "%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe" set "ps=%SystemRoot%\Sysnative\WindowsPowerShell\v1.0\powershell.exe"
 set "mode="
+if /i "%~1"=="-Upgrade" set "mode=-Upgrade"
 if /i "%~1"=="-ConfigureAI" set "mode=-ConfigureAI"
 "%ps%" -NoProfile -ExecutionPolicy Bypass -File "%~dp0Install.ps1" %mode%
 set "rc=%errorlevel%"
