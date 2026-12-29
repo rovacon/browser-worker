@@ -82,7 +82,17 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'agent.py') -Destination $agent 
 Copy-Item -LiteralPath $sourceExe -Destination $workerExe -Force
 if ($sourceExe -eq (Join-Path $installDir 'OrderPinISO.download')) { Remove-Item -LiteralPath $sourceExe }
 if (-not $previous) {
-    Invoke-Checked sc.exe @('create',$serviceName,'binPath=',('\"'+$workerExe+'\"'),'start=','auto','obj=','NT AUTHORITY\LocalService','DisplayName=','OrderPin ISO Worker')
+    $created = Invoke-CimMethod -ClassName Win32_Service -MethodName Create -Arguments @{
+        Name = $serviceName
+        DisplayName = 'OrderPin ISO Worker'
+        PathName = '"' + $workerExe + '"'
+        ServiceType = [uint32]16
+        ErrorControl = [uint32]1
+        StartMode = 'Automatic'
+        StartName = 'NT AUTHORITY\LocalService'
+        DesktopInteract = $false
+    }
+    if ($created.ReturnValue -ne 0) { throw "Service creation failed with code $($created.ReturnValue)" }
 }
 Invoke-Checked sc.exe @('sidtype',$serviceName,'unrestricted')
 Invoke-Checked icacls.exe @($installDir,'/inheritance:r','/grant:r','*S-1-5-18:(OI)(CI)F','*S-1-5-32-544:(OI)(CI)F','NT SERVICE\OrderPinISO:(OI)(CI)RX')
